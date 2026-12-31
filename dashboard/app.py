@@ -102,7 +102,7 @@ network_events = load_json_list(NETWORK_FILE)
 
 cpu = psutil.cpu_percent(interval=1)
 memory = psutil.virtual_memory()
-disk = psutil.disk_usage("C:\\")
+disk = psutil.disk_usage(Path(__file__).resolve().anchor)
 
 network_stats = psutil.net_io_counters()
 
