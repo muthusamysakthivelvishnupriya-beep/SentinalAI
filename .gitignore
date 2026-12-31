@@ -1,0 +1,18 @@
+# Python
+venv/
+.venv/
+__pycache__/
+*.pyc
+
+# Secrets
+.env
+.streamlit/secrets.toml
+
+# Security logs
+logs/
+
+# Generated reports
+reports/
+
+# Generated files
+*.log

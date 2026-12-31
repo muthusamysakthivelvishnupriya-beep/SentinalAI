@@ -1,0 +1,43 @@
+
+[
+    {
+        "timestamp": "2026-12-20 09:00:00",
+        "ip_address": "192.0.2.10",
+        "username": "admin",
+        "event_type": "LOGIN",
+        "status": "SUCCESS",
+        "failed_attempts": 0
+    },
+    {
+        "timestamp": "2026-12-20 09:05:00",
+        "ip_address": "192.0.2.20",
+        "username": "user1",
+        "event_type": "LOGIN",
+        "status": "FAILED",
+        "failed_attempts": 1
+    },
+    {
+        "timestamp": "2026-12-20 09:06:00",
+        "ip_address": "192.0.2.20",
+        "username": "user1",
+        "event_type": "LOGIN",
+        "status": "FAILED",
+        "failed_attempts": 2
+    },
+    {
+        "timestamp": "2026-12-20 09:07:00",
+        "ip_address": "192.0.2.20",
+        "username": "user1",
+        "event_type": "LOGIN",
+        "status": "FAILED",
+        "failed_attempts": 3
+    },
+    {
+        "timestamp": "2026-12-20 09:10:00",
+        "ip_address": "192.0.2.30",
+        "username": "user2",
+        "event_type": "LOGIN",
+        "status": "SUCCESS",
+        "failed_attempts": 0
+    }
+]

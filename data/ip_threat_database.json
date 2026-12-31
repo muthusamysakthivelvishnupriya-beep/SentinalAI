@@ -1,0 +1,9 @@
+[
+    {
+        "ip_address": "192.0.2.20",
+        "failed_attempts": 3,
+        "reputation": "MEDIUM",
+        "threat_category": "Moderate Risk Activity",
+        "last_updated": "2026-12-21T18:04:01.061272"
+    }
+]

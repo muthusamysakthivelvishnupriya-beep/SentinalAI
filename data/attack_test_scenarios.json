@@ -1,0 +1,42 @@
+[
+    {
+        "scenario_id": "ATK001",
+        "name": "Repeated Failed Login",
+        "severity": "HIGH",
+        "event_type": "failed_login",
+        "failed_attempts": 8,
+        "ip_address": "192.0.2.10",
+        "generated_at": "2026-12-31T00:44:13.500589",
+        "test_status": "SIMULATED"
+    },
+    {
+        "scenario_id": "ATK002",
+        "name": "Critical Threat Simulation",
+        "severity": "CRITICAL",
+        "event_type": "suspicious_activity",
+        "failed_attempts": 15,
+        "ip_address": "192.0.2.20",
+        "generated_at": "2026-12-31T00:44:13.500650",
+        "test_status": "SIMULATED"
+    },
+    {
+        "scenario_id": "ATK003",
+        "name": "Medium Risk Activity",
+        "severity": "MEDIUM",
+        "event_type": "unusual_login",
+        "failed_attempts": 3,
+        "ip_address": "192.0.2.30",
+        "generated_at": "2026-12-31T00:44:13.500654",
+        "test_status": "SIMULATED"
+    },
+    {
+        "scenario_id": "ATK004",
+        "name": "Normal Login Activity",
+        "severity": "LOW",
+        "event_type": "successful_login",
+        "failed_attempts": 0,
+        "ip_address": "192.0.2.40",
+        "generated_at": "2026-12-31T00:44:13.500656",
+        "test_status": "SIMULATED"
+    }
+]

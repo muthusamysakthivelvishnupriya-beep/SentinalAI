@@ -1,0 +1,15 @@
+[
+    {
+        "recorded_at": "2026-12-21T18:34:43.856919",
+        "total_records": 1,
+        "threat_scores": [
+            {
+                "ip_address": "192.0.2.20",
+                "base_score": 10,
+                "login_score": 9,
+                "total_score": 19,
+                "risk_category": "LOW"
+            }
+        ]
+    }
+]
