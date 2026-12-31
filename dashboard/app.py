@@ -1,25 +1,29 @@
+
 import sys
+import json
+import socket
 from pathlib import Path
+from datetime import datetime
+
+import streamlit as st
+import psutil
+import pandas as pd
+import plotly.express as px
+
+from streamlit_autorefresh import st_autorefresh
+
+
+# ==================================================
+# PROJECT CONFIGURATION
+# ==================================================
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
-import streamlit as st
-import psutil
-import json
-import pandas as pd
-import plotly.express as px
-import socket
-
-from pathlib import Path
-from datetime import datetime
-from streamlit_autorefresh import st_autorefresh
 
 from src.report_exporter import export_csv, export_pdf
 
-
-# ---------------- PAGE CONFIGURATION ----------------
 
 st.set_page_config(
     page_title="SentinelAI | Cyber Defense Center",
@@ -28,7 +32,18 @@ st.set_page_config(
 )
 
 
-# ---------------- AUTO REFRESH ----------------
+# ==================================================
+# FILE PATHS
+# ==================================================
+
+ALERT_FILE = PROJECT_ROOT / "logs" / "security_alerts.json"
+NETWORK_FILE = PROJECT_ROOT / "logs" / "network_events.json"
+SCENARIO_FILE = PROJECT_ROOT / "data" / "attack_test_scenarios.json"
+
+
+# ==================================================
+# AUTO REFRESH
+# ==================================================
 
 refresh_interval = st.sidebar.selectbox(
     "Dashboard Refresh Interval",
@@ -42,7 +57,9 @@ st_autorefresh(
 )
 
 
-# ---------------- DESIGN ----------------
+# ==================================================
+# DESIGN
+# ==================================================
 
 st.markdown("""
 <style>
@@ -73,11 +90,9 @@ h1, h2, h3 {
 """, unsafe_allow_html=True)
 
 
-# ---------------- DATA LOADERS ----------------
-
-ALERT_FILE = Path("logs/security_alerts.json")
-NETWORK_FILE = Path("logs/network_events.json")
-
+# ==================================================
+# DATA LOADERS
+# ==================================================
 
 def load_json_list(file_path):
 
@@ -94,15 +109,126 @@ def load_json_list(file_path):
         return []
 
 
-alerts = load_json_list(ALERT_FILE)
+# Load existing stored alerts
+real_alerts = load_json_list(ALERT_FILE)
+
+# Load simulated attack scenarios
+simulated_scenarios = load_json_list(SCENARIO_FILE)
+
+# Normalize stored alerts
+normalized_real_alerts = []
+
+for item in real_alerts:
+
+    if not isinstance(item, dict):
+        continue
+
+    alert = item.copy()
+
+    alert["severity"] = str(
+        alert.get("severity", "UNKNOWN")
+    ).upper()
+
+    alert["ip_address"] = alert.get(
+        "ip_address",
+        alert.get("ip", "Unknown IP")
+    )
+
+    alert["timestamp"] = (
+        alert.get("timestamp")
+        or alert.get("generated_at", "")
+    )
+
+    alert["message"] = alert.get(
+        "message",
+        alert.get("name", "Stored security alert")
+    )
+
+    alert.setdefault("test_status", "STORED ALERT")
+
+    normalized_real_alerts.append(alert)
+
+
+# Normalize simulated scenarios
+normalized_simulated_alerts = []
+
+for item in simulated_scenarios:
+
+    if not isinstance(item, dict):
+        continue
+
+    normalized_simulated_alerts.append({
+
+        "scenario_id": item.get(
+            "scenario_id",
+            "UNKNOWN"
+        ),
+
+        "timestamp": item.get(
+            "generated_at",
+            ""
+        ),
+
+        "severity": str(
+            item.get("severity", "UNKNOWN")
+        ).upper(),
+
+        "ip_address": item.get(
+            "ip_address",
+            "Unknown IP"
+        ),
+
+        "message": item.get(
+            "name",
+            "Simulated security event"
+        ),
+
+        "event_type": item.get(
+            "event_type",
+            "unknown"
+        ),
+
+        "failed_attempts": item.get(
+            "failed_attempts",
+            0
+        ),
+
+        "test_status": "SIMULATED"
+
+    })
+
+
+# Combine both sources
+alerts = (
+    normalized_real_alerts
+    + normalized_simulated_alerts
+)
+
 network_events = load_json_list(NETWORK_FILE)
 
+if normalized_real_alerts and normalized_simulated_alerts:
+    data_source = "STORED ALERTS + SIMULATED TEST DATA"
 
-# ---------------- SYSTEM MONITORING ----------------
+elif normalized_real_alerts:
+    data_source = "STORED ALERTS"
+
+elif normalized_simulated_alerts:
+    data_source = "SIMULATED TEST DATA"
+
+else:
+    data_source = "NO ALERT DATA"
+
+
+# ==================================================
+# SYSTEM MONITORING
+# ==================================================
 
 cpu = psutil.cpu_percent(interval=1)
+
 memory = psutil.virtual_memory()
-disk = psutil.disk_usage(Path(__file__).resolve().anchor)
+
+disk = psutil.disk_usage(PROJECT_ROOT.anchor)
+
 network_stats = psutil.net_io_counters()
 
 sent_mb = round(
@@ -114,7 +240,9 @@ received_mb = round(
 )
 
 
-# ---------------- ALERT STATISTICS ----------------
+# ==================================================
+# ALERT STATISTICS
+# ==================================================
 
 def count_severity(severity):
 
@@ -126,9 +254,14 @@ def count_severity(severity):
 
 critical = count_severity("CRITICAL")
 high = count_severity("HIGH")
+medium = count_severity("MEDIUM")
+low = count_severity("LOW")
+safe = count_severity("SAFE")
 
 
-# ---------------- NETWORK CONNECTIONS ----------------
+# ==================================================
+# NETWORK CONNECTIONS
+# ==================================================
 
 connection_rows = []
 
@@ -160,19 +293,26 @@ try:
         })
 
 except (psutil.AccessDenied, OSError):
+
     pass
 
 
 connection_df = pd.DataFrame(
     connection_rows,
     columns=[
-        "Protocol", "Local IP", "Local Port",
-        "Remote IP", "Remote Port", "Status"
+        "Protocol",
+        "Local IP",
+        "Local Port",
+        "Remote IP",
+        "Remote Port",
+        "Status"
     ]
 )
 
 
-# ---------------- SECURITY RISK SCORE ----------------
+# ==================================================
+# SECURITY RISK SCORE
+# ==================================================
 
 def calculate_risk_score():
 
@@ -202,22 +342,32 @@ def calculate_risk_score():
 risk_score = calculate_risk_score()
 
 if risk_score >= 75:
+
     risk_level = "CRITICAL"
     risk_color = "#ff3333"
+
 elif risk_score >= 50:
+
     risk_level = "HIGH"
     risk_color = "#ff8c42"
+
 elif risk_score >= 25:
+
     risk_level = "MODERATE"
     risk_color = "#f5d547"
+
 else:
+
     risk_level = "LOW"
     risk_color = "#35c77b"
 
 
-# ---------------- SIDEBAR NAVIGATION ----------------
+# ==================================================
+# SIDEBAR NAVIGATION
+# ==================================================
 
 st.sidebar.title("🛡️ SENTINELAI")
+
 st.sidebar.caption("CYBER DEFENSE COMMAND CENTER")
 
 selected_page = st.sidebar.radio(
@@ -233,32 +383,44 @@ selected_page = st.sidebar.radio(
 
 st.sidebar.markdown("---")
 
-st.sidebar.metric("Security Risk", f"{risk_score}/100")
+st.sidebar.metric(
+    "Security Risk",
+    f"{risk_score}/100"
+)
+
 st.sidebar.caption(f"Risk level: {risk_level}")
 
 st.sidebar.markdown("---")
+
 st.sidebar.caption("SentinelAI | Security Operations")
 
 
-# ---------------- PAGE HEADER ----------------
+# ==================================================
+# PAGE HEADER
+# ==================================================
 
 page_details = {
+
     "🏠 Overview": (
         "OVERVIEW",
         "Security score and system health monitoring"
     ),
+
     "🚨 Threat Intelligence": (
         "THREAT INTELLIGENCE",
         "Security alerts and threat analytics"
     ),
+
     "🌐 Network Monitor": (
         "NETWORK MONITOR",
         "Live network connections and activity"
     ),
+
     "🕒 Event Timeline": (
         "EVENT TIMELINE",
         "Security event history and investigation"
     ),
+
     "📁 Reports": (
         "SECURITY REPORT CENTER",
         "Generate and download security reports"
@@ -268,18 +430,38 @@ page_details = {
 page_title, page_description = page_details[selected_page]
 
 st.title("🛡️ SENTINELAI")
+
 st.subheader(page_title)
+
 st.caption(page_description)
 
 st.caption(
-    "Last updated: " +
-    datetime.now().strftime("%d-%m-%Y %H:%M:%S")
+    "Last updated: "
+    + datetime.now().strftime("%d-%m-%Y %H:%M:%S")
 )
 
 if st.button("🔄 Refresh Dashboard"):
     st.rerun()
 
 st.markdown("---")
+
+st.caption(f"Data source: {data_source}")
+
+if normalized_simulated_alerts:
+
+    st.warning(
+        "DEMONSTRATION MODE: Simulated attack scenarios are "
+        "included alongside stored alerts. Simulated records "
+        "are test data, not confirmed real attacks."
+    )
+
+elif normalized_real_alerts:
+
+    st.success("Displaying stored security alert records.")
+
+else:
+
+    st.info("No security alert records are currently available.")
 
 
 # ==================================================
@@ -298,7 +480,9 @@ if selected_page == "🏠 Overview":
 
     c4.metric(
         "SYSTEM STATUS",
-        "WARNING" if cpu >= 80 or memory.percent >= 80 else "ONLINE"
+        "WARNING"
+        if cpu >= 80 or memory.percent >= 80
+        else "ONLINE"
     )
 
     st.markdown("---")
@@ -336,13 +520,18 @@ if selected_page == "🏠 Overview":
 
         st.write(f"Critical alerts: {critical}")
         st.write(f"High alerts: {high}")
+        st.write(f"Medium alerts: {medium}")
+        st.write(f"Low alerts: {low}")
         st.write(f"CPU usage: {cpu}%")
         st.write(f"RAM usage: {memory.percent}%")
-        st.write(f"Network connections: {len(connection_rows)}")
+        st.write(
+            f"Network connections: {len(connection_rows)}"
+        )
 
     st.caption(
-        "The risk score is a project-defined heuristic, "
-        "not a validated security assessment."
+        "The risk score is a project-defined heuristic. "
+        "It includes simulated alerts when those records are loaded "
+        "and is not a validated security assessment."
     )
 
     st.markdown("---")
@@ -363,13 +552,20 @@ if selected_page == "🏠 Overview":
 
         for alert in reversed(alerts[-5:]):
 
+            status = alert.get(
+                "test_status",
+                "STORED ALERT"
+            )
+
             st.write(
                 f"**{str(alert.get('severity', 'UNKNOWN')).upper()}** | "
                 f"{alert.get('ip_address', 'Unknown IP')} | "
-                f"{alert.get('message', 'No description')}"
+                f"{alert.get('message', 'No description')} | "
+                f"_{status}_"
             )
 
     else:
+
         st.info("No security alerts available.")
 
 
@@ -382,13 +578,18 @@ elif selected_page == "🚨 Threat Intelligence":
     st.subheader("📊 THREAT ANALYTICS")
 
     severity_order = [
-        "CRITICAL", "HIGH", "MEDIUM", "LOW", "SAFE"
+        "CRITICAL",
+        "HIGH",
+        "MEDIUM",
+        "LOW",
+        "SAFE"
     ]
 
     chart_data = pd.DataFrame({
         "Severity": severity_order,
         "Alerts": [
-            count_severity(s) for s in severity_order
+            count_severity(s)
+            for s in severity_order
         ]
     })
 
@@ -435,6 +636,7 @@ elif selected_page == "🚨 Threat Intelligence":
             )
 
         else:
+
             st.info("No alert data available.")
 
     st.markdown("---")
@@ -452,8 +654,13 @@ elif selected_page == "🚨 Threat Intelligence":
     )
 
     severity_options = [
-        "ALL", "CRITICAL", "HIGH",
-        "MEDIUM", "LOW", "SAFE", "UNKNOWN"
+        "ALL",
+        "CRITICAL",
+        "HIGH",
+        "MEDIUM",
+        "LOW",
+        "SAFE",
+        "UNKNOWN"
     ]
 
     selected_severity = st.selectbox(
@@ -466,6 +673,7 @@ elif selected_page == "🚨 Threat Intelligence":
     for alert in alerts:
 
         ip = str(alert.get("ip_address", ""))
+
         message = str(alert.get("message", ""))
 
         severity = str(
@@ -477,7 +685,8 @@ elif selected_page == "🚨 Threat Intelligence":
         )
 
         message_matches = (
-            search_message.strip().lower() in message.lower()
+            search_message.strip().lower()
+            in message.lower()
         )
 
         severity_matches = (
@@ -501,6 +710,7 @@ elif selected_page == "🚨 Threat Intelligence":
         )
 
     else:
+
         st.info("No matching alerts found.")
 
     st.markdown("---")
@@ -514,10 +724,12 @@ elif selected_page == "🚨 Threat Intelligence":
             st.write(
                 f"**{str(alert.get('severity', 'UNKNOWN')).upper()}** | "
                 f"{alert.get('ip_address', 'Unknown IP')} | "
-                f"{alert.get('message', 'No description')}"
+                f"{alert.get('message', 'No description')} | "
+                f"_{alert.get('test_status', 'STORED ALERT')}_"
             )
 
     else:
+
         st.info("No threat activity recorded.")
 
 
@@ -580,7 +792,8 @@ elif selected_page == "🌐 Network Monitor":
             )
 
             protocol_data.columns = [
-                "Protocol", "Connections"
+                "Protocol",
+                "Connections"
             ]
 
             fig = px.pie(
@@ -607,7 +820,8 @@ elif selected_page == "🌐 Network Monitor":
             )
 
             status_data.columns = [
-                "Status", "Connections"
+                "Status",
+                "Connections"
             ]
 
             fig2 = px.bar(
@@ -625,6 +839,7 @@ elif selected_page == "🌐 Network Monitor":
             )
 
     else:
+
         st.info("No accessible network connections found.")
 
     st.markdown("---")
@@ -640,6 +855,7 @@ elif selected_page == "🌐 Network Monitor":
         )
 
     else:
+
         st.info("No recorded network events available.")
 
     st.caption(
@@ -661,15 +877,29 @@ elif selected_page == "🕒 Event Timeline":
     for alert in alerts:
 
         timeline_rows.append({
-            "Timestamp": alert.get("timestamp", ""),
+
+            "Timestamp": (
+                alert.get("timestamp")
+                or alert.get("generated_at", "")
+            ),
+
             "Severity": str(
                 alert.get("severity", "UNKNOWN")
             ).upper(),
+
             "Source IP": alert.get(
-                "ip_address", "Unknown IP"
+                "ip_address",
+                "Unknown IP"
             ),
+
             "Event": alert.get(
-                "message", "No description"
+                "message",
+                "No description"
+            ),
+
+            "Status": alert.get(
+                "test_status",
+                "STORED ALERT"
             )
         })
 
@@ -708,9 +938,11 @@ elif selected_page == "🕒 Event Timeline":
             )
 
         else:
+
             st.info("No valid event timestamps available.")
 
     else:
+
         st.info("No security events available.")
 
     st.markdown("---")
@@ -720,13 +952,23 @@ elif selected_page == "🕒 Event Timeline":
     if alerts:
 
         severity_summary = pd.DataFrame({
+
             "Severity": [
-                "CRITICAL", "HIGH", "MEDIUM", "LOW", "SAFE"
+                "CRITICAL",
+                "HIGH",
+                "MEDIUM",
+                "LOW",
+                "SAFE"
             ],
+
             "Count": [
                 count_severity(s)
                 for s in [
-                    "CRITICAL", "HIGH", "MEDIUM", "LOW", "SAFE"
+                    "CRITICAL",
+                    "HIGH",
+                    "MEDIUM",
+                    "LOW",
+                    "SAFE"
                 ]
             ]
         })
@@ -747,6 +989,7 @@ elif selected_page == "🕒 Event Timeline":
         )
 
     else:
+
         st.info("No event statistics available.")
 
 
@@ -762,11 +1005,13 @@ elif selected_page == "📁 Reports":
         f"Available security records: **{len(alerts)}**"
     )
 
+    st.caption(f"Data source: {data_source}")
+
     st.markdown("---")
 
     st.write(
         "Generate reports using the security alerts "
-        "currently stored in the project."
+        "currently available in the project."
     )
 
     col1, col2 = st.columns(2)
@@ -810,12 +1055,14 @@ elif selected_page == "📁 Reports":
     c.metric("HIGH ALERTS", high)
 
     st.caption(
-        "Reports contain stored alert records. "
-        "They do not represent independently verified incidents."
+        "Reports contain stored and simulated alert records. "
+        "Simulated records are not independently verified incidents."
     )
 
 
-# ---------------- FOOTER ----------------
+# ==================================================
+# FOOTER
+# ==================================================
 
 st.markdown("---")
 
